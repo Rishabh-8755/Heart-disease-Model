@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Heart Disease Risk Assessment - AI-Powered Analytics</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- pdf.js for rendering PDF pages to canvas (needed for Ollama vision) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            padding: 30px 20px;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            margin-bottom: 30px;
+            box-shadow: 0 8px 32px 0 rgba(31,38,135,0.37);
+        }
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, #fff, #a8d8ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .header p { font-size: 1.1em; color: #e0e7ff; }
+
+        /* ── PAGE TABS (top nav) ── */
+        .page-nav {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+        }
+        .page-tab {
+            flex: 1;
+            min-width: 160px;
+            padding: 14px 20px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid transparent;
+            border-radius: 12px;
+            cursor: pointer;
+            text-align: center;
+            font-size: 1em;
+            font-weight: 600;
+            transition: all 0.3s;
+            color: #e0e7ff;
+        }
+        .page-tab:hover { background: rgba(255,255,255,0.18); }
+        .page-tab.active {
+            background: rgba(251,191,36,0.25);
+            border-color: #fbbf24;
+            color: #fff;
+        }
+
+        .page-section { display: none; }
+        .page-section.active { display: block; }
+
+        /* ── SHARED CARD / FORM STYLES (unchanged from stable) ── */
+        .stats-bar { display: flex; gap: 20px; margin-bottom: 30px; flex-wrap: wrap; }
+        .stat-card {
+            flex: 1; min-width: 200px;
+            background: rgba(255,255,255,0.15);
+            backdrop-filter: blur(10px);
+            padding: 20px; border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+            transition: transform 0.3s;
+        }
+        .stat-card:hover { transform: translateY(-5px); }
+        .stat-value { font-size: 2em; font-weight: bold; color: #fbbf24; }
+        .stat-label { font-size: 0.9em; color: #e0e7ff; margin-top: 5px; }
+
+        .main-container { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-bottom: 30px; }
+        @media (max-width: 1200px) { .main-container { grid-template-columns: 1fr; } }
+
+        .card {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 30px; border-radius: 20px;
+            box-shadow: 0 8px 32px 0 rgba(31,38,135,0.37);
+            border: 1px solid rgba(255,255,255,0.18);
+        }
+        .card h2 {
+            margin-bottom: 25px; font-size: 1.8em; color: #fbbf24;
+            border-bottom: 2px solid rgba(251,191,36,0.3); padding-bottom: 10px;
+        }
+
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        label { margin-bottom: 8px; font-weight: 600; font-size: 0.95em; color: #e0e7ff; }
+        input, select {
+            padding: 12px; border-radius: 10px;
+            border: 2px solid rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.1);
+            color: #ffffff; font-size: 1em; transition: all 0.3s;
+        }
+        input:focus, select:focus {
+            outline: none; border-color: #fbbf24;
+            background: rgba(255,255,255,0.15);
+        }
+        select option { background: #4c1d95; color: white; }
+
+        .btn {
+            width: 100%; margin-top: 25px; padding: 16px;
+            font-size: 1.1em; font-weight: bold;
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            color: #1f2937; border: none; border-radius: 12px;
+            cursor: pointer; transition: all 0.3s;
+            box-shadow: 0 4px 15px rgba(251,191,36,0.4);
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(251,191,36,0.6); }
+        .btn:active { transform: translateY(0); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(99,102,241,0.4);
+        }
+        .btn-secondary:hover { box-shadow: 0 6px 20px rgba(99,102,241,0.6); }
+
+        .result-box {
+            margin-top: 25px; padding: 25px; border-radius: 15px;
+            text-align: center; font-size: 1.1em;
+            animation: fadeIn 0.5s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .positive {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+            border: 2px solid #fca5a5;
+            box-shadow: 0 0 30px rgba(220,38,38,0.5);
+        }
+        .negative {
+            background: linear-gradient(135deg, #059669 0%, #047857 100%);
+            border: 2px solid #6ee7b7;
+            box-shadow: 0 0 30px rgba(5,150,105,0.5);
+        }
+        .result-icon { font-size: 3em; margin-bottom: 10px; }
+        .result-text { font-size: 1.5em; font-weight: bold; margin-bottom: 10px; }
+        .probability-bar {
+            width: 100%; height: 30px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 15px; margin-top: 15px;
+            overflow: hidden; position: relative;
+        }
+        .probability-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #10b981, #fbbf24, #ef4444);
+            transition: width 1s ease;
+            display: flex; align-items: center;
+            justify-content: flex-end;
+            padding-right: 10px;
+            font-weight: bold; font-size: 0.9em;
+        }
+        .confidence-badge {
+            display: inline-block; margin-top: 10px;
+            padding: 8px 16px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 20px; font-size: 0.9em;
+        }
+
+        /* Analytics */
+        .analytics-section { grid-column: 1 / -1; }
+        .analytics-container {
+            background: rgba(255,255,255,0.95);
+            padding: 20px; border-radius: 15px; margin-top: 20px;
+        }
+        .analytics-container img { width: 100%; border-radius: 10px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tab {
+            flex: 1; padding: 12px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid transparent;
+            border-radius: 10px; cursor: pointer;
+            text-align: center; transition: all 0.3s;
+        }
+        .tab:hover { background: rgba(255,255,255,0.15); }
+        .tab.active { background: rgba(251,191,36,0.2); border-color: #fbbf24; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .feature-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px,1fr)); gap: 15px; margin-top: 20px; }
+        .feature-item { background: rgba(255,255,255,0.1); padding: 15px; border-radius: 10px; border-left: 4px solid #fbbf24; }
+        .feature-name { font-weight: bold; color: #fbbf24; margin-bottom: 5px; }
+        .feature-bar { width: 100%; height: 8px; background: rgba(255,255,255,0.2); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+        .feature-bar-fill { height: 100%; background: linear-gradient(90deg, #8b5cf6, #fbbf24); transition: width 0.5s ease; }
+
+        .loading { text-align: center; padding: 40px; font-size: 1.2em; }
+        .spinner {
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top: 4px solid #fbbf24;
+            border-radius: 50%; width: 50px; height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin { 0%{transform:rotate(0deg);} 100%{transform:rotate(360deg);} }
+
+        footer {
+            text-align: center; padding: 20px; margin-top: 30px;
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px); border-radius: 15px;
+            font-size: 0.9em; color: #e0e7ff;
+        }
+
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); gap: 15px; margin-top: 20px; }
+        .info-item { background: rgba(255,255,255,0.1); padding: 15px; border-radius: 10px; text-align: center; }
+        .info-item strong { display: block; color: #fbbf24; margin-bottom: 5px; }
+
+        /* ── MEDICAL REPORT SECTION ── */
+        .upload-zone {
+            border: 3px dashed rgba(255,255,255,0.4);
+            border-radius: 15px; padding: 40px;
+            text-align: center; cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(255,255,255,0.05);
+        }
+        .upload-zone:hover, .upload-zone.drag-over {
+            border-color: #fbbf24;
+            background: rgba(251,191,36,0.1);
+        }
+        .upload-zone input[type="file"] { display: none; }
+        .upload-icon { font-size: 3em; margin-bottom: 10px; }
+        .upload-zone p { color: #e0e7ff; margin-top: 8px; font-size: 0.9em; }
+
+        #previewCanvas {
+            max-width: 100%; border-radius: 10px;
+            display: none; margin: 15px auto;
+            border: 2px solid rgba(255,255,255,0.2);
+        }
+
+        .analysis-result {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 15px; padding: 20px;
+            margin-top: 20px; white-space: pre-wrap;
+            line-height: 1.7; font-size: 0.95em;
+            animation: fadeIn 0.5s;
+        }
+
+        .ollama-config {
+            background: rgba(255,255,255,0.06);
+            border-radius: 12px; padding: 20px;
+            margin-bottom: 20px; font-size: 0.9em;
+        }
+        .ollama-config label { color: #fbbf24; font-size: 1em; }
+        .ollama-config input {
+            margin-top: 8px; width: 100%; font-size: 0.9em;
+        }
+        .hint { margin-top: 10px; color: #a5b4fc; font-size: 0.85em; line-height: 1.5; }
+
+        /* ── PATIENT RECORDS SECTION ── */
+        .supabase-config {
+            background: rgba(255,255,255,0.06);
+            border-radius: 12px; padding: 20px;
+            margin-bottom: 25px;
+        }
+        .supabase-config label { color: #fbbf24; }
+        .supabase-config input { margin-top: 6px; width: 100%; font-size: 0.9em; }
+        .config-row { margin-bottom: 15px; }
+
+        .patient-form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        @media (max-width: 900px) { .patient-form-grid { grid-template-columns: 1fr 1fr; } }
+
+        .records-table-wrap {
+            overflow-x: auto;
+            border-radius: 10px;
+            background: rgba(255,255,255,0.05);
+        }
+        table {
+            width: 100%; border-collapse: collapse;
+            font-size: 0.88em;
+        }
+        thead th {
+            background: rgba(251,191,36,0.2);
+            padding: 12px 10px; text-align: left;
+            font-weight: 600; color: #fbbf24;
+            white-space: nowrap;
+        }
+        tbody tr { border-bottom: 1px solid rgba(255,255,255,0.08); }
+        tbody tr:hover { background: rgba(255,255,255,0.07); }
+        tbody td { padding: 10px; color: #e0e7ff; }
+
+        .badge {
+            display: inline-block; padding: 3px 10px;
+            border-radius: 20px; font-size: 0.8em; font-weight: bold;
+        }
+        .badge-high { background: rgba(220,38,38,0.3); color: #fca5a5; border: 1px solid #ef4444; }
+        .badge-low    { background: rgba(5,150,105,0.3); color: #6ee7b7; border: 1px solid #10b981; }
+        .badge-medium { background: rgba(234,179,8,0.3);  color: #fef08a; border: 1px solid #eab308; }
+
+        .medium-risk {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+            border: 2px solid #fcd34d;
+            box-shadow: 0 0 30px rgba(217,119,6,0.5);
+        }
+
+        .msg { padding: 12px 16px; border-radius: 10px; margin-top: 15px; font-size: 0.92em; }
+        .msg-success { background: rgba(5,150,105,0.25); border: 1px solid #10b981; color: #6ee7b7; }
+        .msg-error   { background: rgba(220,38,38,0.2); border: 1px solid #ef4444; color: #fca5a5; }
+
+        .del-btn {
+            background: rgba(220,38,38,0.3); border: 1px solid #ef4444;
+            color: #fca5a5; padding: 4px 10px; border-radius: 6px;
+            cursor: pointer; font-size: 0.8em; transition: all 0.2s;
+        }
+        .del-btn:hover { background: rgba(220,38,38,0.6); }
+    </style>
+</head>
+
+<body>
+
+<div class="header">
+    <h1>❤️ Heart Disease Risk Assessment</h1>
+    <p>AI-Powered Predictive Analytics with Advanced Machine Learning</p>
+</div>
+
+<!-- ══════════════════ PAGE NAVIGATION ══════════════════ -->
+<div class="page-nav">
+    <div class="page-tab active" onclick="showPage('risk')">🔍 Risk Assessment</div>
+    <div class="page-tab" onclick="showPage('report')">📋 Medical Report Analysis</div>
+    <div class="page-tab" onclick="showPage('records')">🗂️ Patient Records</div>
+    <div class="page-tab" onclick="showPage('analytics')">📊 Model Analytics</div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PAGE 1 — RISK ASSESSMENT  (original stable content)
+══════════════════════════════════════════════════════ -->
+<div id="page-risk" class="page-section active">
+
+    <div class="stats-bar" id="statsBar">
+        <div class="stat-card"><div class="stat-value" id="modelAccuracy">--</div><div class="stat-label">Model Accuracy</div></div>
+        <div class="stat-card"><div class="stat-value" id="rocAuc">--</div><div class="stat-label">ROC-AUC Score</div></div>
+        <div class="stat-card"><div class="stat-value" id="precision">--</div><div class="stat-label">Precision</div></div>
+        <div class="stat-card"><div class="stat-value" id="recall">--</div><div class="stat-label">Recall</div></div>
+    </div>
+
+    <div class="main-container">
+        <!-- Input Card -->
+        <div class="card">
+            <h2>Patient Assessment</h2>
+            <div class="form-grid">
+                <div class="form-group"><label>Age (years)</label><input type="number" id="age" value="50" min="1" max="120"></div>
+                <div class="form-group"><label>Sex</label><select id="sex"><option value="1">Male</option><option value="0">Female</option></select></div>
+                <div class="form-group"><label>Chest Pain Type</label><select id="cp"><option value="0">Typical Angina</option><option value="1">Atypical Angina</option><option value="2">Non-anginal Pain</option><option value="3">Asymptomatic</option></select></div>
+                <div class="form-group"><label>Resting BP (mm Hg)</label><input type="number" id="trestbps" value="120" min="80" max="200"></div>
+                <div class="form-group"><label>Cholesterol (mg/dl)</label><input type="number" id="chol" value="200" min="100" max="600"></div>
+                <div class="form-group"><label>Fasting Blood Sugar &gt; 120</label><select id="fbs"><option value="0">No</option><option value="1">Yes</option></select></div>
+                <div class="form-group"><label>Resting ECG</label><select id="restecg"><option value="0">Normal</option><option value="1">ST-T Wave Abnormality</option><option value="2">LV Hypertrophy</option></select></div>
+                <div class="form-group"><label>Max Heart Rate</label><input type="number" id="thalach" value="150" min="60" max="220"></div>
+                <div class="form-group"><label>Exercise Induced Angina</label><select id="exang"><option value="0">No</option><option value="1">Yes</option></select></div>
+                <div class="form-group"><label>ST Depression</label><input type="number" step="0.1" id="oldpeak" value="1.0" min="0" max="10"></div>
+                <div class="form-group"><label>ST Slope</label><select id="slope"><option value="0">Upsloping</option><option value="1">Flat</option><option value="2">Downsloping</option></select></div>
+                <div class="form-group"><label>Major Vessels (0-3)</label><select id="ca"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></div>
+                <div class="form-group"><label>Thalassemia</label><select id="thal"><option value="3">Normal</option><option value="6">Fixed Defect</option><option value="7">Reversible Defect</option></select></div>
+            </div>
+            <button class="btn" onclick="makePrediction()">🔍 Analyze Risk</button>
+            <div id="resultBox"></div>
+        </div>
+
+        <!-- Info Card -->
+        <div class="card">
+            <h2>Model Information</h2>
+            <div class="info-grid">
+                <div class="info-item"><strong>Algorithm</strong><span id="modelType">Loading...</span></div>
+                <div class="info-item"><strong>Training Method</strong><span>GridSearchCV</span></div>
+                <div class="info-item"><strong>CV Folds</strong><span>5-Fold</span></div>
+                <div class="info-item"><strong>Dataset</strong><span>UCI Heart Disease</span></div>
+                <div class="info-item"><strong>Features</strong><span>13 Clinical Parameters</span></div>
+                <div class="info-item"><strong>Optimization</strong><span>Hyperparameter Tuning</span></div>
+            </div>
+            <h2 style="margin-top:30px;">Understanding Results</h2>
+            <div style="margin-top:15px;line-height:1.8;font-size:0.95em;">
+                <p><strong>🟢 Low Risk:</strong> Probability &lt; 60% — Lower likelihood of heart disease.</p>
+                <p style="margin-top:10px;"><strong>🔴 High Risk:</strong> Probability ≥ 60% — Higher likelihood detected. Consult a healthcare professional.</p>
+                <p style="margin-top:10px;"><strong>⚠️ Important:</strong> This is a screening tool, NOT a medical diagnosis. Always consult qualified healthcare providers.</p>
+            </div>
+            <h2 style="margin-top:30px;">Best Parameters</h2>
+            <div id="bestParams" style="margin-top:15px;background:rgba(255,255,255,0.1);padding:15px;border-radius:10px;font-family:monospace;font-size:0.9em;">Loading...</div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PAGE 2 — MEDICAL REPORT ANALYSIS (Ollama / llava)
+══════════════════════════════════════════════════════ -->
+<div id="page-report" class="page-section">
+    <div class="card">
+        <h2>📋 Medical Report Analysis (AI Vision)</h2>
+
+        <!-- Ollama config -->
+        <div class="ollama-config">
+            <label>⚙️ Ollama Settings</label>
+            <input type="text" id="ollamaUrl" value="http://localhost:11434" placeholder="Ollama URL (default: http://localhost:11434)">
+            <input type="text" id="ollamaModel" value="llava" placeholder="Model name (default: llava)" style="margin-top:8px;">
+            <div class="hint">
+                ▸ Start Ollama with CORS enabled:<br>
+                &nbsp;&nbsp;<strong>Windows:</strong> <code>set OLLAMA_ORIGINS=* && ollama serve</code><br>
+                &nbsp;&nbsp;<strong>Mac/Linux:</strong> <code>OLLAMA_ORIGINS='*' ollama serve</code><br>
+                ▸ Pull the vision model once: <code>ollama pull llava</code>
+            </div>
+        </div>
+
+        <!-- Upload zone -->
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('reportFile').click()"
+             ondragover="event.preventDefault();this.classList.add('drag-over')"
+             ondragleave="this.classList.remove('drag-over')"
+             ondrop="handleDrop(event)">
+            <input type="file" id="reportFile" accept="image/*,.pdf" onchange="handleFileSelect(this.files[0])">
+            <div class="upload-icon">📄</div>
+            <strong>Click to upload or drag & drop</strong>
+            <p>ECG images, lab reports, X-rays — JPG, PNG, PDF supported</p>
+        </div>
+
+        <canvas id="previewCanvas"></canvas>
+
+        <div id="reportFileName" style="margin-top:10px;color:#a5b4fc;font-size:0.9em;"></div>
+
+        <button class="btn" id="analyzeBtn" onclick="analyzeReport()" disabled>🤖 Analyze with AI</button>
+
+        <div id="reportResult"></div>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PAGE 3 — PATIENT RECORDS (Supabase)
+══════════════════════════════════════════════════════ -->
+<div id="page-records" class="page-section">
+    <div class="card" style="margin-bottom:25px;">
+        <h2>⚙️ Supabase Configuration</h2>
+        <div class="supabase-config">
+            <div class="config-row"><label>Supabase URL</label><input type="text" id="sbUrl" placeholder="https://xxxx.supabase.co"></div>
+            <div class="config-row"><label>Anon / Service Key</label><input type="password" id="sbKey" placeholder="eyJ..."></div>
+            <div class="config-row"><label>Table Name</label><input type="text" id="sbTable" value="patients" placeholder="patients"></div>
+            <button class="btn btn-secondary" style="margin-top:5px;" onclick="testSupabase()">🔗 Test Connection</button>
+            <div id="sbTestMsg"></div>
+            <div class="hint">
+                ▸ Create a <strong>patients</strong> table in Supabase with columns:<br>
+                <code>id (uuid, default gen_random_uuid()), name (text), age (int), sex (text), risk (text), probability (float), notes (text), created_at (timestamptz, default now())</code>
+            </div>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <!-- Save patient -->
+        <div class="card">
+            <h2>➕ Save Patient Record</h2>
+            <div class="patient-form-grid">
+                <div class="form-group"><label>Patient Name</label><input type="text" id="pName" placeholder="Full name"></div>
+                <div class="form-group"><label>Age</label><input type="number" id="pAge" placeholder="50"></div>
+                <div class="form-group"><label>Sex</label><select id="pSex"><option value="Male">Male</option><option value="Female">Female</option></select></div>
+                <div class="form-group"><label>Risk Level</label><select id="pRisk"><option value="High">🔴 High Risk</option><option value="Medium">🟡 Medium Risk</option><option value="Low">🟢 Low Risk</option></select></div>
+                <div class="form-group"><label>Probability (%)</label><input type="number" id="pProb" step="0.1" placeholder="72.5"></div>
+                <div class="form-group"><label>Notes</label><input type="text" id="pNotes" placeholder="Optional notes"></div>
+            </div>
+            <button class="btn" onclick="savePatient()">💾 Save to Supabase</button>
+            <div id="saveMsg"></div>
+
+            <div style="margin-top:20px; font-size:0.88em; color:#a5b4fc;">
+                💡 Tip: After running a risk assessment, use the <strong>📋 Copy to Records</strong> button that appears in the result to auto-fill this form.
+            </div>
+        </div>
+
+        <!-- View records -->
+        <div class="card">
+            <h2>📂 Patient Records</h2>
+            <button class="btn btn-secondary" onclick="loadRecords()" style="margin-top:0;">🔄 Load Records</button>
+            <div id="recordsContainer" style="margin-top:20px;">
+                <p style="color:#a5b4fc;font-size:0.9em;">Click "Load Records" to fetch from Supabase.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════
+     PAGE 4 — MODEL ANALYTICS  (original stable content)
+══════════════════════════════════════════════════════ -->
+<div id="page-analytics" class="page-section">
+    <div class="card">
+        <h2>📊 Model Performance Analytics</h2>
+        <div class="tabs">
+            <div class="tab active" onclick="switchTab('overview', event)">Overview</div>
+            <div class="tab" onclick="switchTab('features', event)">Feature Importance</div>
+            <div class="tab" onclick="switchTab('performance', event)">Performance Metrics</div>
+        </div>
+        <div id="overview" class="tab-content active">
+            <div class="analytics-container">
+                <div id="analyticsImage" class="loading">
+                    <div class="spinner"></div>
+                    <p>Loading analytics...</p>
+                </div>
+            </div>
+        </div>
+        <div id="features" class="tab-content">
+            <div class="feature-list" id="featureList">
+                <div class="loading"><div class="spinner"></div><p>Loading...</p></div>
+            </div>
+        </div>
+        <div id="performance" class="tab-content">
+            <div class="info-grid" id="performanceMetrics">
+                <div class="loading"><div class="spinner"></div><p>Loading...</p></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<footer>
+    <p>❤️ Heart Disease Risk Assessment System | Powered by Advanced Machine Learning</p>
+    <p style="margin-top:10px;font-size:0.85em;">For educational and research purposes only. Not a substitute for professional medical advice.</p>
+</footer>
+
+
+<script>
+// ════════════════════════════════════════════════════════
+//  PAGE NAVIGATION
+// ════════════════════════════════════════════════════════
+function showPage(name) {
+    document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
+    document.querySelectorAll('.page-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    event.target.classList.add('active');
+
+    // Lazy-load analytics when that page is first opened
+    if (name === 'analytics' && !analyticsLoaded) {
+        analyticsLoaded = true;
+        loadAnalytics();
+        loadFeatureImportance();
+    }
+}
+let analyticsLoaded = false;
+
+
+// ════════════════════════════════════════════════════════
+//  FLASK — METRICS & PREDICTION  (stable, unchanged)
+// ════════════════════════════════════════════════════════
+const FLASK = 'http://127.0.0.1:5000';
+
+async function loadMetrics() {
+    try {
+        const r = await fetch(`${FLASK}/metrics`);
+        const m = await r.json();
+
+        document.getElementById('modelAccuracy').textContent = (m.accuracy * 100).toFixed(2) + '%';
+        document.getElementById('rocAuc').textContent = m.roc_auc.toFixed(4);
+        document.getElementById('precision').textContent = (m.precision * 100).toFixed(2) + '%';
+        document.getElementById('recall').textContent = (m.recall * 100).toFixed(2) + '%';
+        document.getElementById('modelType').textContent =
+            m.model_type.split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+
+        let paramsHTML = '<strong>Optimized Hyperparameters:</strong><br>';
+        for (const [k, v] of Object.entries(m.best_params)) paramsHTML += `${k}: ${v}<br>`;
+        document.getElementById('bestParams').innerHTML = paramsHTML;
+
+        loadPerformanceMetrics(m);
+    } catch(e) {
+        console.warn('Metrics unavailable — is server.py running?', e);
+    }
+}
+
+async function loadAnalytics() {
+    try {
+        const r = await fetch(`${FLASK}/analytics`);
+        const d = await r.json();
+        if (d.image) document.getElementById('analyticsImage').innerHTML = `<img src="${d.image}" alt="Analytics">`;
+    } catch(e) {
+        document.getElementById('analyticsImage').innerHTML = '<p style="color:#ef4444;">Could not load analytics. Ensure server.py is running.</p>';
+    }
+}
+
+async function loadFeatureImportance() {
+    try {
+        const r = await fetch(`${FLASK}/feature_importance`);
+        const features = await r.json();
+        const max = Math.max(...features.map(f => f.importance));
+        document.getElementById('featureList').innerHTML = features.slice(0,13).map(f => `
+            <div class="feature-item">
+                <div class="feature-name">${f.feature}</div>
+                <div>${f.importance.toFixed(4)}</div>
+                <div class="feature-bar"><div class="feature-bar-fill" style="width:${(f.importance/max*100).toFixed(1)}%"></div></div>
+            </div>`).join('');
+    } catch(e) { console.warn('Feature importance unavailable'); }
+}
+
+function loadPerformanceMetrics(m) {
+    document.getElementById('performanceMetrics').innerHTML = `
+        <div class="info-item"><strong>Accuracy</strong>${(m.accuracy*100).toFixed(2)}%</div>
+        <div class="info-item"><strong>ROC-AUC</strong>${m.roc_auc.toFixed(4)}</div>
+        <div class="info-item"><strong>Precision</strong>${(m.precision*100).toFixed(2)}%</div>
+        <div class="info-item"><strong>Recall</strong>${(m.recall*100).toFixed(2)}%</div>
+        <div class="info-item"><strong>F1-Score</strong>${(m.f1_score*100).toFixed(2)}%</div>
+        <div class="info-item"><strong>CV Mean</strong>${(m.cv_mean*100).toFixed(2)}%</div>
+        <div class="info-item"><strong>CV Std Dev</strong>± ${(m.cv_std*100).toFixed(2)}%</div>
+        <div class="info-item"><strong>Model Type</strong>${m.model_type.split('_').map(w=>w[0].toUpperCase()+w.slice(1)).join(' ')}</div>`;
+}
+
+// last prediction result — used for "copy to records"
+let lastResult = null;
+
+async function makePrediction() {
+    const data = {
+        age: Number(age.value), sex: Number(sex.value), cp: Number(cp.value),
+        trestbps: Number(trestbps.value), chol: Number(chol.value), fbs: Number(fbs.value),
+        restecg: Number(restecg.value), thalach: Number(thalach.value),
+        exang: Number(exang.value), oldpeak: Number(oldpeak.value),
+        slope: Number(slope.value), ca: Number(ca.value), thal: Number(thal.value)
+    };
+    try {
+        const r = await fetch(`${FLASK}/predict`, {
+            method: 'POST',
+            headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(data)
+        });
+        const result = await r.json();
+        const prob = result.probability * 100;
+        const conf = result.confidence * 100;
+        const riskLevel = result.prediction === 1 ? (prob >= 75 ? 'High' : 'Medium') : 'Low';
+        lastResult = { risk: riskLevel, prob };
+        const riskBadge = riskLevel === 'High'   ? '🔴 HIGH RISK' :
+                          riskLevel === 'Medium' ? '🟡 MEDIUM RISK' : '🟢 LOW RISK';
+
+        const box = document.getElementById('resultBox');
+        const cls   = riskLevel === 'High' ? 'positive' : riskLevel === 'Medium' ? 'medium-risk' : 'negative';
+        const icon  = riskLevel === 'High' ? '⚠️' : riskLevel === 'Medium' ? '🔶' : '✅';
+        const title = riskLevel === 'High' ? 'High Risk Detected' : riskLevel === 'Medium' ? 'Medium Risk — Caution Advised' : 'Low Risk Assessment';
+        const msg   = riskLevel === 'High'
+            ? '⚠️ Consult a cardiologist immediately for proper evaluation'
+            : riskLevel === 'Medium'
+            ? '🔶 Monitor closely, follow up with a doctor, adopt heart-healthy habits'
+            : '✅ Continue maintaining a healthy lifestyle and regular checkups';
+
+        box.innerHTML = `
+            <div class="result-box ${cls}">
+                <div class="result-icon">${icon}</div>
+                <div class="result-text">${title}</div>
+                <div style="font-size:2em;margin:8px 0;">${riskBadge}</div>
+                <div class="probability-bar"><div class="probability-fill" style="width:${prob}%">${prob.toFixed(1)}%</div></div>
+                <div class="confidence-badge">Model Confidence: ${conf.toFixed(1)}%</div>
+                <p style="margin-top:15px;font-size:0.9em;">${msg}</p>
+                <button class="btn btn-secondary" style="margin-top:15px;width:auto;padding:10px 20px;font-size:0.9em;" onclick="copyToRecords()">📋 Copy to Patient Records</button>
+            </div>`;
+    } catch(e) {
+        document.getElementById('resultBox').innerHTML = `
+            <div class="result-box" style="background:rgba(239,68,68,0.2);">
+                <p>❌ Cannot connect to Flask server. Run: <code>python server.py</code></p>
+            </div>`;
+    }
+}
+
+function copyToRecords() {
+    if (!lastResult) return;
+    document.getElementById('pRisk').value = lastResult.risk;
+    document.getElementById('pProb').value = lastResult.prob.toFixed(1);
+    document.getElementById('pAge').value = document.getElementById('age').value;
+    document.getElementById('pSex').value = document.getElementById('sex').value === '1' ? 'Male' : 'Female';
+    showPage('records');
+    document.querySelector('.page-tab:nth-child(3)').classList.add('active');
+    document.querySelectorAll('.page-tab').forEach((t,i)=>{ if(i!==2) t.classList.remove('active'); });
+}
+
+function switchTab(name, e) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(name).classList.add('active');
+    if (e && e.target) e.target.classList.add('active');
+}
+
+
+// ════════════════════════════════════════════════════════
+//  MEDICAL REPORT ANALYSIS  (Ollama / llava)
+// ════════════════════════════════════════════════════════
+
+// Initialise pdf.js worker
+if (typeof pdfjsLib !== 'undefined') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+let reportImageBase64 = null;   // base64 JPEG string sent to Ollama
+let reportImageType   = null;   // 'image/jpeg'
+
+function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('uploadZone').classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFileSelect(file);
+}
+
+async function handleFileSelect(file) {
+    if (!file) return;
+    document.getElementById('reportFileName').textContent = '📄 ' + file.name;
+    document.getElementById('analyzeBtn').disabled = true;
+    document.getElementById('reportResult').innerHTML = '';
+    reportImageBase64 = null;
+
+    const canvas = document.getElementById('previewCanvas');
+
+    if (file.type === 'application/pdf') {
+        // Render first PDF page to canvas → JPEG base64
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+            const page = await pdf.getPage(1);
+            const viewport = page.getViewport({scale: 2.0});
+            canvas.width  = viewport.width;
+            canvas.height = viewport.height;
+            await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
+            canvas.style.display = 'block';
+            reportImageBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+            reportImageType   = 'image/jpeg';
+            document.getElementById('analyzeBtn').disabled = false;
+        } catch(err) {
+            document.getElementById('reportResult').innerHTML =
+                `<div class="analysis-result" style="border-color:#ef4444;color:#fca5a5;">❌ PDF render error: ${err.message}</div>`;
+        }
+    } else if (file.type.startsWith('image/')) {
+        // Read image directly
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const dataUrl = ev.target.result;
+            canvas.style.display = 'block';
+            const img = new Image();
+            img.onload = () => {
+                canvas.width  = img.width;
+                canvas.height = img.height;
+                canvas.getContext('2d').drawImage(img, 0, 0);
+            };
+            img.src = dataUrl;
+            reportImageBase64 = dataUrl.split(',')[1];
+            reportImageType   = 'image/jpeg';
+            document.getElementById('analyzeBtn').disabled = false;
+        };
+        reader.readAsDataURL(file);
+    } else {
+        document.getElementById('reportResult').innerHTML =
+            `<div class="analysis-result" style="border-color:#ef4444;color:#fca5a5;">❌ Unsupported file type. Please upload an image or PDF.</div>`;
+    }
+}
+
+async function analyzeReport() {
+    if (!reportImageBase64) return;
+
+    const ollamaUrl   = document.getElementById('ollamaUrl').value.trim().replace(/\/$/, '');
+    const ollamaModel = document.getElementById('ollamaModel').value.trim() || 'llava';
+    const btn = document.getElementById('analyzeBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Analyzing...';
+
+    document.getElementById('reportResult').innerHTML = `
+        <div class="analysis-result">
+            <div class="spinner"></div>
+            <p style="text-align:center;margin-top:10px;">Sending to Ollama... this may take 30-60 seconds.</p>
+        </div>`;
+
+    const prompt = `You are an experienced cardiologist and radiologist analyzing a medical document image. 
+
+IMPORTANT INSTRUCTIONS:
+- Read ALL text visible in the image very carefully — patient name, values, measurements, labels
+- Look at the ECG waveforms closely — examine ST segments, T waves, QRS shape, PR interval
+- Do NOT say findings are "normal" unless you have clearly verified each parameter
+- If ST elevation is present ANYWHERE, you MUST report it explicitly
+- Report exact numbers you can read from the image
+
+Please provide a detailed structured analysis:
+
+**1. DOCUMENT TYPE**
+What type of document is this? (ECG, lab report, X-ray, echo report, etc.)
+
+**2. PATIENT DETAILS** (read from image)
+Name, age, sex, date, referring doctor — whatever is visible.
+
+**3. ECG MEASUREMENTS** (read exact values from image)
+- Heart Rate: (exact bpm)
+- PR Interval: (ms)
+- QRS Duration: (ms)
+- QT/QTc: (ms)
+- ST Segments: (elevated / depressed / normal — specify which leads)
+- T Waves: (normal / inverted / hyperacute — specify leads)
+- Cardiac Axis: (degrees)
+- Rhythm: (sinus / AF / other)
+
+**4. ABNORMAL FINDINGS** 
+List every abnormality found. Be specific about which leads show changes.
+
+**5. CLINICAL INTERPRETATION**
+What is the most likely diagnosis or condition suggested by these findings?
+
+**6. RISK ASSESSMENT**
+- Immediate risk level: CRITICAL / HIGH / MODERATE / LOW
+- Is urgent intervention required? Yes/No
+
+**7. RECOMMENDATIONS**
+Specific next steps for this patient.
+
+Read the image carefully and be thorough. Report what you actually see.`;
+
+    try {
+        const response = await fetch(`${ollamaUrl}/api/chat`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                model: ollamaModel,
+                stream: false,
+                messages: [{
+                    role: 'user',
+                    content: prompt,
+                    images: [reportImageBase64]
+                }]
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`Ollama returned HTTP ${response.status}: ${await response.text()}`);
+        }
+
+        const data = await response.json();
+        // Support both /api/chat and /api/generate response shapes
+        const text = data.message?.content || data.response || JSON.stringify(data);
+
+        document.getElementById('reportResult').innerHTML = `
+            <div class="analysis-result">
+                <strong style="color:#fbbf24;font-size:1.1em;">🤖 AI Analysis Result</strong><br><br>
+                ${text.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong style="color:#fbbf24;">$1</strong>')}
+            </div>`;
+    } catch(err) {
+        let tip = '';
+        if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
+            tip = `<br><br><strong>Possible fixes:</strong><br>
+1. Make sure Ollama is running with CORS:<br>
+&nbsp;&nbsp;Windows: <code>set OLLAMA_ORIGINS=* && ollama serve</code><br>
+&nbsp;&nbsp;Mac/Linux: <code>OLLAMA_ORIGINS='*' ollama serve</code><br>
+2. Pull the model: <code>ollama pull ${ollamaModel}</code><br>
+3. Check the Ollama URL above is correct.`;
+        }
+        document.getElementById('reportResult').innerHTML = `
+            <div class="analysis-result" style="border-color:#ef4444;color:#fca5a5;">
+                ❌ Error: ${err.message}${tip}
+            </div>`;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '🤖 Analyze with AI';
+    }
+}
+
+
+// ════════════════════════════════════════════════════════
+//  PATIENT RECORDS  (Supabase REST API)
+// ════════════════════════════════════════════════════════
+
+function sbHeaders() {
+    return {
+        'Content-Type': 'application/json',
+        'apikey': document.getElementById('sbKey').value.trim(),
+        'Authorization': 'Bearer ' + document.getElementById('sbKey').value.trim()
+    };
+}
+function sbBase() {
+    const url   = document.getElementById('sbUrl').value.trim().replace(/\/$/, '');
+    const table = document.getElementById('sbTable').value.trim() || 'patients';
+    return `${url}/rest/v1/${table}`;
+}
+
+async function createTable() {
+    const url = document.getElementById('sbUrl').value.trim().replace(/\/$/,'');
+    const svcKey = document.getElementById('sbServiceKey').value.trim();
+    const msg = document.getElementById('sbTestMsg');
+    if (!url || !svcKey) { msg.innerHTML = '<div class="msg msg-error">❌ Enter Supabase URL and Service Role Key first</div>'; return; }
+    msg.innerHTML = '<div class="msg" style="color:#a5b4fc;">Creating table...</div>';
+    const sql = `CREATE TABLE IF NOT EXISTS patients (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name        text,
+  age         integer,
+  sex         text,
+  risk        text,
+  probability float,
+  notes       text,
+  created_at  timestamptz DEFAULT now()
+);`;
+    try {
+        const r = await fetch(`${url}/rest/v1/rpc/exec_sql`, {
+            method: 'POST',
+            headers: { 'Content-Type':'application/json', 'apikey': svcKey, 'Authorization': 'Bearer '+svcKey },
+            body: JSON.stringify({ query: sql })
+        });
+        // Supabase doesn't expose exec_sql by default — use the Postgres API via pg endpoint
+        // Fallback: just test if table already exists
+        const r2 = await fetch(url+'/rest/v1/patients?limit=1', {
+            headers: { 'apikey': svcKey, 'Authorization': 'Bearer '+svcKey }
+        });
+        if (r2.ok) {
+            msg.innerHTML = '<div class="msg msg-success">✅ Table "patients" already exists and is accessible! You can save records now.</div>';
+        } else if (r2.status === 404 || r2.status === 400) {
+            msg.innerHTML = `<div class="msg msg-error">❌ Table does not exist yet.<br><br>
+                <strong>Please run this SQL in your Supabase Dashboard → SQL Editor:</strong><br><br>
+                <code style="display:block;background:rgba(0,0,0,0.3);padding:12px;border-radius:8px;font-size:0.85em;white-space:pre-wrap;">CREATE TABLE IF NOT EXISTS patients (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name        text,
+  age         integer,
+  sex         text,
+  risk        text,
+  probability float,
+  notes       text,
+  created_at  timestamptz DEFAULT now()
+);</code>
+                <br>Go to: <a href="https://supabase.com/dashboard" target="_blank" style="color:#a5b4fc;">supabase.com/dashboard</a> → Your Project → SQL Editor → New Query → Paste above → Run</div>`;
+        } else {
+            msg.innerHTML = `<div class="msg msg-success">✅ Connected! Table check returned status ${r2.status}. Try "Test Connection" to verify.</div>`;
+        }
+    } catch(e) {
+        msg.innerHTML = `<div class="msg msg-error">❌ ${e.message}</div>`;
+    }
+}
+
+async function testSupabase() {
+    const msg = document.getElementById('sbTestMsg');
+    msg.innerHTML = '<div class="msg" style="color:#a5b4fc;">Testing...</div>';
+    try {
+        const r = await fetch(sbBase() + '?limit=1', {headers: sbHeaders()});
+        if (r.ok) {
+            msg.innerHTML = '<div class="msg msg-success">✅ Connected to Supabase successfully!</div>';
+        } else {
+            const e = await r.json();
+            msg.innerHTML = `<div class="msg msg-error">❌ ${r.status}: ${e.message || JSON.stringify(e)}</div>`;
+        }
+    } catch(e) {
+        msg.innerHTML = `<div class="msg msg-error">❌ Network error: ${e.message}</div>`;
+    }
+}
+
+async function savePatient() {
+    const payload = {
+        name:        document.getElementById('pName').value.trim() || 'Unknown',
+        age:         parseInt(document.getElementById('pAge').value) || null,
+        sex:         document.getElementById('pSex').value,
+        risk:        document.getElementById('pRisk').value,
+        probability: parseFloat(document.getElementById('pProb').value) || null,
+        notes:       document.getElementById('pNotes').value.trim()
+    };
+    const msg = document.getElementById('saveMsg');
+    msg.innerHTML = '<div class="msg" style="color:#a5b4fc;">Saving...</div>';
+    try {
+        const r = await fetch(sbBase(), {
+            method: 'POST',
+            headers: {...sbHeaders(), 'Prefer': 'return=representation'},
+            body: JSON.stringify(payload)
+        });
+        if (r.ok) {
+            msg.innerHTML = '<div class="msg msg-success">✅ Patient record saved!</div>';
+            document.getElementById('pName').value  = '';
+            document.getElementById('pNotes').value = '';
+        } else {
+            const e = await r.json();
+            msg.innerHTML = `<div class="msg msg-error">❌ ${r.status}: ${e.message || JSON.stringify(e)}</div>`;
+        }
+    } catch(e) {
+        msg.innerHTML = `<div class="msg msg-error">❌ ${e.message}</div>`;
+    }
+}
+
+async function loadRecords() {
+    const container = document.getElementById('recordsContainer');
+    container.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+    try {
+        const r = await fetch(sbBase() + '?order=created_at.desc&limit=50', {headers: sbHeaders()});
+        if (!r.ok) { const e = await r.json(); throw new Error(e.message || r.status); }
+        const rows = await r.json();
+        if (!rows.length) { container.innerHTML = '<p style="color:#a5b4fc;">No records found.</p>'; return; }
+
+        container.innerHTML = `
+            <div class="records-table-wrap">
+                <table>
+                    <thead><tr>
+                        <th>Name</th><th>Age</th><th>Sex</th>
+                        <th>Risk</th><th>Probability</th><th>Notes</th><th>Date</th><th></th>
+                    </tr></thead>
+                    <tbody>
+                        ${rows.map(p => `<tr>
+                            <td>${p.name || '—'}</td>
+                            <td>${p.age || '—'}</td>
+                            <td>${p.sex || '—'}</td>
+                            <td><span class="badge ${p.risk==='High'?'badge-high':p.risk==='Medium'?'badge-medium':'badge-low'}">${p.risk}</span></td>
+                            <td>${p.probability != null ? p.probability.toFixed(1)+'%' : '—'}</td>
+                            <td>${p.notes || '—'}</td>
+                            <td>${p.created_at ? new Date(p.created_at).toLocaleDateString() : '—'}</td>
+                            <td><button class="del-btn" onclick="deleteRecord('${p.id}')">🗑</button></td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>`;
+    } catch(e) {
+        container.innerHTML = `<div class="msg msg-error">❌ ${e.message}<br>Check your Supabase URL and key, then click "Test Connection".</div>`;
+    }
+}
+
+async function deleteRecord(id) {
+    if (!confirm('Delete this record?')) return;
+    try {
+        const r = await fetch(sbBase() + `?id=eq.${id}`, {method: 'DELETE', headers: sbHeaders()});
+        if (r.ok) loadRecords();
+        else alert('Delete failed: ' + r.status);
+    } catch(e) { alert(e.message); }
+}
+
+
+// ════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════
+window.onload = () => {
+    loadMetrics();
+};
+</script>
+
+</body>
+</html>
